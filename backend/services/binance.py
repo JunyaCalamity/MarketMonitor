@@ -1,0 +1,197 @@
+import asyncio
+import json
+from datetime import datetime
+
+import websockets
+
+from storage import (
+    get_alerts,
+    save_alerts,
+    get_signals,
+    save_signals,
+    get_telegram
+)
+
+from services.telegram import send_message
+
+from routers.ws import clients
+
+
+prices = {
+    "BTCUSDT": {
+        "price": 0,
+        "volume": 0
+    },
+    "ETHUSDT": {
+        "price": 0,
+        "volume": 0
+    },
+    "SOLUSDT": {
+        "price": 0,
+        "volume": 0
+    }
+}
+
+
+async def broadcast_prices():
+
+    if not clients:
+        return
+
+    dead = []
+
+    for client in clients:
+
+        try:
+
+            await client.send_json(prices)
+
+        except Exception:
+
+            dead.append(client)
+
+    for client in dead:
+
+        clients.discard(client)
+
+
+def add_signal(pair, signal, price):
+
+    signals = get_signals()
+
+    signals.insert(0, {
+
+        "pair": pair,
+        "signal": signal,
+        "price": price,
+        "time": datetime.now().strftime("%d.%m.%Y %H:%M:%S")
+
+    })
+
+    signals = signals[:20]
+
+    save_signals(signals)
+
+
+async def check_alerts(symbol, current_price):
+
+    alerts = get_alerts()
+
+    changed = False
+
+    telegram = get_telegram()
+
+    chat_id = telegram.get("chat_id")
+
+    for alert in alerts:
+
+        if alert["status"] == "Triggered":
+            continue
+
+        if alert["pair"] != symbol:
+            continue
+
+        trigger = False
+
+        if (
+            alert["condition"] == "Above"
+            and current_price >= alert["target"]
+        ):
+            trigger = True
+
+        elif (
+            alert["condition"] == "Below"
+            and current_price <= alert["target"]
+        ):
+            trigger = True
+
+        if not trigger:
+            continue
+
+        alert["status"] = "Triggered"
+
+        add_signal(
+            pair=symbol,
+            signal=f'{alert["condition"]} {alert["target"]}',
+            price=current_price
+        )
+
+        if chat_id:
+
+            result = await send_message(
+                chat_id,
+                f"""🚨 Alert Triggered
+
+Pair: {symbol}
+Condition: {alert["condition"]}
+Target: {alert["target"]}
+Current Price: {current_price}
+Status: Triggered"""
+            )
+
+            if not result["success"]:
+                print("Telegram:", result["message"])
+
+        print(f"Triggered: {symbol} {current_price}")
+
+        changed = True
+
+    if changed:
+
+        save_alerts(alerts)
+
+
+async def connect():
+
+    url = (
+        "wss://stream.binance.com:9443/stream?"
+        "streams="
+        "btcusdt@ticker/"
+        "ethusdt@ticker/"
+        "solusdt@ticker"
+    )
+
+    async with websockets.connect(url) as websocket:
+
+        print("Connected to Binance")
+
+        async for message in websocket:
+
+            payload = json.loads(message)
+
+            data = payload["data"]
+
+            symbol = data["s"]
+
+            prices[symbol]["price"] = float(data["c"])
+            prices[symbol]["volume"] = float(data["q"])
+
+            await check_alerts(
+                symbol,
+                prices[symbol]["price"]
+            )
+
+            await broadcast_prices()
+
+
+async def binance_worker():
+
+    while True:
+
+        try:
+
+            await connect()
+
+        except Exception as e:
+
+            print()
+
+            print("Binance disconnected")
+
+            print(e)
+
+            print("Reconnect in 5 seconds...")
+
+            print()
+
+            await asyncio.sleep(5)

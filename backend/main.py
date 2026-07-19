@@ -1,0 +1,63 @@
+import asyncio
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+from fastapi import FastAPI
+from fastapi.middleware.cors import CORSMiddleware
+
+from routers.alerts import router as alerts_router
+from routers.signals import router as signals_router
+from routers.prices import router as prices_router
+from routers.ws import router as ws_router
+from routers.telegram import router as telegram_router
+
+from services.binance import binance_worker
+from services.telegram import telegram_worker
+
+load_dotenv(Path(__file__).parent / ".env")
+
+app = FastAPI(
+    title="Market Monitor API",
+    version="1.0"
+)
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=["*"],
+    allow_credentials=True,
+    allow_methods=["*"],
+    allow_headers=["*"],
+)
+
+app.include_router(alerts_router)
+app.include_router(signals_router)
+app.include_router(prices_router)
+app.include_router(ws_router)
+app.include_router(telegram_router)
+
+
+@app.get("/")
+def root():
+    return {
+        "message": "Market Monitor API is running"
+    }
+
+
+@app.get("/status")
+def status():
+    return {
+        "status": "online"
+    }
+
+
+@app.on_event("startup")
+async def startup_event():
+
+    asyncio.create_task(
+        binance_worker()
+    )
+
+    asyncio.create_task(
+        telegram_worker()
+    )
