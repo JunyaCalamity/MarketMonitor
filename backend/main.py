@@ -3,12 +3,11 @@ from pathlib import Path
 
 from dotenv import load_dotenv
 
-from fastapi import FastAPI
+from fastapi import FastAPI, Request
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.responses import HTMLResponse
 from fastapi.staticfiles import StaticFiles
 from fastapi.templating import Jinja2Templates
-from fastapi import Request
 
 from routers.alerts import router as alerts_router
 from routers.signals import router as signals_router
@@ -37,12 +36,12 @@ app.add_middleware(
 
 BASE_DIR = Path(__file__).parent
 
-templates = Jinja2Templates(directory=BASE_DIR / "templates")
+templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
 
 app.mount(
     "/static",
-    StaticFiles(directory=BASE_DIR / "static"),
-    name="static"
+    StaticFiles(directory=str(BASE_DIR / "static")),
+    name="static",
 )
 
 app.include_router(alerts_router)
@@ -55,10 +54,8 @@ app.include_router(telegram_router)
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
     return templates.TemplateResponse(
-        "index.html",
-        {
-            "request": request
-        }
+        request=request,
+        name="index.html",
     )
 
 
@@ -71,7 +68,6 @@ def status():
 
 @app.on_event("startup")
 async def startup_event():
-
     asyncio.create_task(
         binance_worker()
     )
