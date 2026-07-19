@@ -1,8 +1,10 @@
 console.log("Market Monitor");
 
-const API = "http://127.0.0.1:8000";
+const API = window.location.origin;
 
-const socket = new WebSocket("ws://127.0.0.1:8000/ws");
+const socket = new WebSocket(
+    `${window.location.protocol === "https:" ? "wss" : "ws"}://${window.location.host}/ws`
+);
 
 // =====================
 // TELEGRAM

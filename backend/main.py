@@ -5,6 +5,10 @@ from dotenv import load_dotenv
 
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import HTMLResponse
+from fastapi.staticfiles import StaticFiles
+from fastapi.templating import Jinja2Templates
+from fastapi import Request
 
 from routers.alerts import router as alerts_router
 from routers.signals import router as signals_router
@@ -14,6 +18,7 @@ from routers.telegram import router as telegram_router
 
 from services.binance import binance_worker
 from services.telegram import telegram_worker
+
 
 load_dotenv(Path(__file__).parent / ".env")
 
@@ -30,6 +35,16 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+BASE_DIR = Path(__file__).parent
+
+templates = Jinja2Templates(directory=BASE_DIR / "templates")
+
+app.mount(
+    "/static",
+    StaticFiles(directory=BASE_DIR / "static"),
+    name="static"
+)
+
 app.include_router(alerts_router)
 app.include_router(signals_router)
 app.include_router(prices_router)
@@ -37,11 +52,14 @@ app.include_router(ws_router)
 app.include_router(telegram_router)
 
 
-@app.get("/")
-def root():
-    return {
-        "message": "Market Monitor API is running"
-    }
+@app.get("/", response_class=HTMLResponse)
+async def home(request: Request):
+    return templates.TemplateResponse(
+        "index.html",
+        {
+            "request": request
+        }
+    )
 
 
 @app.get("/status")
