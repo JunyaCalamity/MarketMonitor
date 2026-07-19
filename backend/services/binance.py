@@ -13,7 +13,6 @@ from storage import (
 )
 
 from services.telegram import send_message
-
 from routers.ws import clients
 
 
@@ -43,15 +42,12 @@ async def broadcast_prices():
     for client in clients:
 
         try:
-
             await client.send_json(prices)
 
         except Exception:
-
             dead.append(client)
 
     for client in dead:
-
         clients.discard(client)
 
 
@@ -60,12 +56,10 @@ def add_signal(pair, signal, price):
     signals = get_signals()
 
     signals.insert(0, {
-
         "pair": pair,
         "signal": signal,
         "price": price,
         "time": datetime.now().strftime("%d.%m.%Y %H:%M:%S")
-
     })
 
     signals = signals[:20]
@@ -80,7 +74,6 @@ async def check_alerts(symbol, current_price):
     changed = False
 
     telegram = get_telegram()
-
     chat_id = telegram.get("chat_id")
 
     for alert in alerts:
@@ -137,34 +130,45 @@ Status: Triggered"""
         changed = True
 
     if changed:
-
         save_alerts(alerts)
 
 
 async def connect():
 
-    url = (
-        "wss://stream.binance.com:9443/stream?"
-        "streams="
-        "btcusdt@ticker/"
-        "ethusdt@ticker/"
-        "solusdt@ticker"
-    )
+    url = "wss://stream.bybit.com/v5/public/spot"
 
     async with websockets.connect(url) as websocket:
 
-        print("Connected to Binance")
+        await websocket.send(json.dumps({
+            "op": "subscribe",
+            "args": [
+                "tickers.BTCUSDT",
+                "tickers.ETHUSDT",
+                "tickers.SOLUSDT"
+            ]
+        }))
+
+        print("Connected to Bybit")
 
         async for message in websocket:
 
             payload = json.loads(message)
 
-            data = payload["data"]
+            if "topic" not in payload:
+                continue
 
-            symbol = data["s"]
+            if not payload["topic"].startswith("tickers."):
+                continue
 
-            prices[symbol]["price"] = float(data["c"])
-            prices[symbol]["volume"] = float(data["q"])
+            data = payload.get("data", {})
+
+            symbol = data.get("symbol")
+
+            if symbol not in prices:
+                continue
+
+            prices[symbol]["price"] = float(data.get("lastPrice", 0))
+            prices[symbol]["volume"] = float(data.get("volume24h", 0))
 
             await check_alerts(
                 symbol,
@@ -185,13 +189,9 @@ async def binance_worker():
         except Exception as e:
 
             print()
-
-            print("Binance disconnected")
-
+            print("Market data disconnected")
             print(e)
-
             print("Reconnect in 5 seconds...")
-
             print()
 
             await asyncio.sleep(5)
