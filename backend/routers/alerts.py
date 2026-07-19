@@ -3,21 +3,35 @@ from uuid import uuid4
 from fastapi import APIRouter, HTTPException
 
 from models import Alert
-from storage import get_alerts, save_alerts
+from redis_client import (
+    get_json,
+    set_json,
+)
 from services.telegram import send_message
 
 router = APIRouter()
 
 
+def load_alerts():
+
+    alerts = get_json("alerts")
+
+    if alerts is None:
+        alerts = []
+
+    return alerts
+
+
 @router.get("/alerts")
 def get_all_alerts():
-    return get_alerts()
+
+    return load_alerts()
 
 
 @router.post("/alerts")
 def create_alert(alert: Alert):
 
-    alerts = get_alerts()
+    alerts = load_alerts()
 
     new_alert = {
         "id": str(uuid4()),
@@ -29,15 +43,21 @@ def create_alert(alert: Alert):
 
     alerts.append(new_alert)
 
-    save_alerts(alerts)
+    set_json(
+        "alerts",
+        alerts
+    )
 
     return new_alert
 
 
 @router.put("/alerts/{alert_id}")
-def update_alert(alert_id: str, alert: Alert):
+def update_alert(
+    alert_id: str,
+    alert: Alert
+):
 
-    alerts = get_alerts()
+    alerts = load_alerts()
 
     for item in alerts:
 
@@ -48,17 +68,23 @@ def update_alert(alert_id: str, alert: Alert):
             item["target"] = alert.target
             item["status"] = alert.status
 
-            save_alerts(alerts)
+            set_json(
+                "alerts",
+                alerts
+            )
 
             return item
 
-    raise HTTPException(status_code=404, detail="Alert not found")
+    raise HTTPException(
+        status_code=404,
+        detail="Alert not found"
+    )
 
 
 @router.delete("/alerts/{alert_id}")
 def delete_alert(alert_id: str):
 
-    alerts = get_alerts()
+    alerts = load_alerts()
 
     for item in alerts:
 
@@ -66,23 +92,27 @@ def delete_alert(alert_id: str):
 
             alerts.remove(item)
 
-            save_alerts(alerts)
+            set_json(
+                "alerts",
+                alerts
+            )
 
             return {
                 "success": True
             }
 
-    raise HTTPException(status_code=404, detail="Alert not found")
+    raise HTTPException(
+        status_code=404,
+        detail="Alert not found"
+    )
 
 
 @router.get("/telegram/test")
 async def telegram_test():
 
-    success = await send_message(
+    result = await send_message(
         8164435810,
         "✅ MarketMonitor Telegram integration works!"
     )
 
-    return {
-        "success": success
-    }
+    return result

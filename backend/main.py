@@ -18,13 +18,16 @@ from routers.telegram import router as telegram_router
 from services.binance import binance_worker
 from services.telegram import telegram_worker
 
+from celery_app import celery
 
 load_dotenv(Path(__file__).parent / ".env")
 
+
 app = FastAPI(
     title="Market Monitor API",
-    version="1.0"
+    version="2.0.0"
 )
+
 
 app.add_middleware(
     CORSMiddleware,
@@ -34,15 +37,23 @@ app.add_middleware(
     allow_headers=["*"],
 )
 
+
 BASE_DIR = Path(__file__).parent
 
-templates = Jinja2Templates(directory=str(BASE_DIR / "templates"))
+
+templates = Jinja2Templates(
+    directory=str(BASE_DIR / "templates")
+)
+
 
 app.mount(
     "/static",
-    StaticFiles(directory=str(BASE_DIR / "static")),
+    StaticFiles(
+        directory=str(BASE_DIR / "static")
+    ),
     name="static",
 )
+
 
 app.include_router(alerts_router)
 app.include_router(signals_router)
@@ -53,6 +64,7 @@ app.include_router(telegram_router)
 
 @app.get("/", response_class=HTMLResponse)
 async def home(request: Request):
+
     return templates.TemplateResponse(
         request=request,
         name="index.html",
@@ -61,13 +73,28 @@ async def home(request: Request):
 
 @app.get("/status")
 def status():
+
     return {
-        "status": "online"
+        "status": "online",
+        "market": "running",
+        "celery": "enabled",
+        "storage": "redis"
+    }
+
+
+@app.get("/health")
+def health():
+
+    return {
+        "api": "ok",
+        "redis": "configured",
+        "celery": "configured"
     }
 
 
 @app.on_event("startup")
-async def startup_event():
+async def startup():
+
     asyncio.create_task(
         binance_worker()
     )
@@ -75,3 +102,23 @@ async def startup_event():
     asyncio.create_task(
         telegram_worker()
     )
+
+    print()
+
+    print("===================================")
+    print(" Market Monitor API Started ")
+    print(" Redis Storage: Enabled")
+    print(" Celery Tasks: Enabled")
+    print("===================================")
+
+    print()
+
+
+@app.on_event("shutdown")
+async def shutdown():
+
+    print()
+
+    print("Market Monitor stopped.")
+
+    print()

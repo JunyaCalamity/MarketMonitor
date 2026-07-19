@@ -1,30 +1,51 @@
 from fastapi import APIRouter
 from pydantic import BaseModel
 
-from storage import get_telegram, save_telegram
+from redis_client import (
+    get_json,
+    set_json,
+)
 from services.telegram import send_message
 
 router = APIRouter()
 
 
 class TelegramSettings(BaseModel):
+
     chat_id: str
+
+
+def load_settings():
+
+    settings = get_json("telegram")
+
+    if settings is None:
+        settings = {}
+
+    return settings
 
 
 @router.get("/telegram")
 def get_settings():
 
-    return get_telegram()
+    return load_settings()
 
 
 @router.post("/telegram")
-async def save_settings(settings: TelegramSettings):
+async def save_settings(
+    settings: TelegramSettings
+):
 
     chat_id = settings.chat_id.strip()
 
-    save_telegram({
+    telegram = {
         "chat_id": chat_id
-    })
+    }
+
+    set_json(
+        "telegram",
+        telegram
+    )
 
     result = await send_message(
         chat_id,

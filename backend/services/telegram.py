@@ -1,13 +1,11 @@
 import asyncio
-import os
-from pathlib import Path
 
 import httpx
-from dotenv import load_dotenv
 
-load_dotenv(Path(__file__).parent.parent / ".env")
+from config import TELEGRAM_TOKEN
 
-BOT_TOKEN = os.getenv("TELEGRAM_BOT_TOKEN")
+
+BOT_TOKEN = TELEGRAM_TOKEN
 
 API = f"https://api.telegram.org/bot{BOT_TOKEN}"
 
@@ -17,9 +15,10 @@ last_update_id = 0
 async def send_message(chat_id: int | str, text: str):
 
     if not BOT_TOKEN:
+
         return {
             "success": False,
-            "message": "Telegram bot token is missing."
+            "message": "Telegram bot token not configured."
         }
 
     try:
@@ -93,10 +92,11 @@ Your Telegram Chat ID:
 
 {chat_id}
 
-Copy this Chat ID and paste it into the Telegram Settings on the website.
+Copy this Chat ID and paste it into the Telegram settings on the website.
 
-After saving it, you will receive all MarketMonitor alerts here."""
+After saving it, all triggered market alerts will be delivered here automatically."""
         )
+
 
 async def telegram_worker():
 
@@ -104,7 +104,7 @@ async def telegram_worker():
 
     if not BOT_TOKEN:
 
-        print("Telegram bot token not found.")
+        print("Telegram integration disabled.")
 
         return
 
@@ -148,7 +148,7 @@ async def telegram_worker():
 
             print()
 
-            print("Telegram worker error")
+            print("Telegram worker disconnected")
 
             print(e)
 

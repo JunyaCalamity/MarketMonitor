@@ -1,27 +1,45 @@
 from fastapi import APIRouter
 
 from models import Signal
-from storage import get_signals, save_signals
+from redis_client import (
+    get_json,
+    set_json,
+)
 
 router = APIRouter()
 
 
+def load_signals():
+
+    signals = get_json("signals")
+
+    if signals is None:
+        signals = []
+
+    return signals
+
+
 @router.get("/signals")
 def signals():
-    return get_signals()
+
+    return load_signals()
 
 
 @router.post("/signals")
 def add_signal(signal: Signal):
 
-    signals = get_signals()
+    signals = load_signals()
 
-    signals.insert(0, signal.model_dump())
+    signals.insert(
+        0,
+        signal.model_dump()
+    )
 
-    if len(signals) > 20:
+    signals = signals[:20]
 
-        signals.pop()
-
-    save_signals(signals)
+    set_json(
+        "signals",
+        signals
+    )
 
     return signal

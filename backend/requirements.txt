@@ -4,3 +4,6 @@ httpx
 python-dotenv
 websockets
 jinja2
+redis
+celery
+flower

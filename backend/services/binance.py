@@ -4,12 +4,14 @@ from datetime import datetime
 
 import websockets
 
-from storage import (
-    get_alerts,
+from redis_client import (
+    get_json,
+)
+
+from tasks import (
+    save_signal,
     save_alerts,
-    get_signals,
-    save_signals,
-    get_telegram
+    save_prices,
 )
 
 from services.telegram import send_message
@@ -37,7 +39,7 @@ async def broadcast_prices():
     if not clients:
         return
 
-    dead = []
+    disconnected = []
 
     for client in clients:
 
@@ -45,36 +47,41 @@ async def broadcast_prices():
             await client.send_json(prices)
 
         except Exception:
-            dead.append(client)
+            disconnected.append(client)
 
-    for client in dead:
+    for client in disconnected:
         clients.discard(client)
 
 
-def add_signal(pair, signal, price):
+def load_alerts():
 
-    signals = get_signals()
+    alerts = get_json("alerts")
 
-    signals.insert(0, {
-        "pair": pair,
-        "signal": signal,
-        "price": price,
-        "time": datetime.now().strftime("%d.%m.%Y %H:%M:%S")
-    })
+    if alerts is None:
+        alerts = []
 
-    signals = signals[:20]
+    return alerts
 
-    save_signals(signals)
+
+def load_telegram():
+
+    telegram = get_json("telegram")
+
+    if telegram is None:
+        telegram = {}
+
+    return telegram
 
 
 async def check_alerts(symbol, current_price):
 
-    alerts = get_alerts()
+    alerts = load_alerts()
+
+    telegram = load_telegram()
+
+    chat_id = telegram.get("chat_id")
 
     changed = False
-
-    telegram = get_telegram()
-    chat_id = telegram.get("chat_id")
 
     for alert in alerts:
 
@@ -84,30 +91,31 @@ async def check_alerts(symbol, current_price):
         if alert["pair"] != symbol:
             continue
 
-        trigger = False
+        triggered = False
 
         if (
             alert["condition"] == "Above"
             and current_price >= alert["target"]
         ):
-            trigger = True
+            triggered = True
 
         elif (
             alert["condition"] == "Below"
             and current_price <= alert["target"]
         ):
-            trigger = True
+            triggered = True
 
-        if not trigger:
+        if not triggered:
             continue
 
         alert["status"] = "Triggered"
 
-        add_signal(
-            pair=symbol,
-            signal=f'{alert["condition"]} {alert["target"]}',
-            price=current_price
-        )
+        save_signal.delay({
+            "pair": symbol,
+            "signal": f'{alert["condition"]} {alert["target"]}',
+            "price": current_price,
+            "time": datetime.now().strftime("%d.%m.%Y %H:%M:%S")
+        })
 
         if chat_id:
 
@@ -123,14 +131,15 @@ Status: Triggered"""
             )
 
             if not result["success"]:
-                print("Telegram:", result["message"])
+                print(result["message"])
 
         print(f"Triggered: {symbol} {current_price}")
 
         changed = True
 
     if changed:
-        save_alerts(alerts)
+
+        save_alerts.delay(alerts)
 
 
 async def connect():
@@ -140,12 +149,19 @@ async def connect():
     async with websockets.connect(url) as websocket:
 
         await websocket.send(json.dumps({
+
             "op": "subscribe",
+
             "args": [
+
                 "tickers.BTCUSDT",
+
                 "tickers.ETHUSDT",
+
                 "tickers.SOLUSDT"
+
             ]
+
         }))
 
         print("Connected to Bybit")
@@ -167,8 +183,15 @@ async def connect():
             if symbol not in prices:
                 continue
 
-            prices[symbol]["price"] = float(data.get("lastPrice", 0))
-            prices[symbol]["volume"] = float(data.get("volume24h", 0))
+            prices[symbol]["price"] = float(
+                data.get("lastPrice", 0)
+            )
+
+            prices[symbol]["volume"] = float(
+                data.get("volume24h", 0)
+            )
+
+            save_prices.delay(prices)
 
             await check_alerts(
                 symbol,
