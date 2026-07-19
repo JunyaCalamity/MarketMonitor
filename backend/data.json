@@ -1,44 +1,5 @@
 {
     "alerts": [],
-    "signals": [
-        {
-            "pair": "ETHUSDT",
-            "signal": "Above 1868.32",
-            "price": 1868.35,
-            "time": "19.07.2026 13:39:29"
-        },
-        {
-            "pair": "BTCUSDT",
-            "signal": "Below 1100000.0",
-            "price": 64644.99,
-            "time": "19.07.2026 13:37:00"
-        },
-        {
-            "pair": "BTCUSDT",
-            "signal": "Below 110000.0",
-            "price": 64644.99,
-            "time": "19.07.2026 13:36:39"
-        },
-        {
-            "pair": "SOLUSDT",
-            "signal": "Below 100.0",
-            "price": 76.01,
-            "time": "19.07.2026 13:21:34"
-        },
-        {
-            "pair": "SOLUSDT",
-            "signal": "Below 100.0",
-            "price": 76.01,
-            "time": "19.07.2026 12:59:25"
-        },
-        {
-            "pair": "SOLUSDT",
-            "signal": "Below 100.0",
-            "price": 76.02,
-            "time": "19.07.2026 12:59:16"
-        }
-    ],
-    "telegram": {
-        "chat_id": "770914020"
-    }
+    "signals": [],
+    "telegram": {}
 }
